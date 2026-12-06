@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Note Vault</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;color:#222}
+h1{margin-bottom:.2rem}.sub{color:#667;margin-top:0}
+input,textarea,button{font:inherit;padding:.4rem;margin:.15rem 0}
+button{background:#3f6fcf;color:#fff;border:0;padding:.45rem .9rem;border-radius:4px;cursor:pointer}
+.note{border:1px solid #ddd;border-radius:6px;padding:.6rem;margin:.4rem 0}
+.tag{background:#eef;color:#335;border-radius:3px;padding:0 .35rem;font-size:.8rem;margin-right:.25rem}
+pre{background:#f6f6f6;padding:.5rem;border-radius:4px;white-space:pre-wrap}
+.row{margin:.6rem 0}
+</style></head><body>
+<h1>Note Vault</h1>
+<p class="sub">Token-authenticated notes API &mdash; Django + SQLite, live demo</p>
+<div class="row">
+  <input id="u" placeholder="username" value="demo-user">
+  <input id="p" placeholder="password" value="demo-pass-1" type="password">
+  <button onclick="register()">Register + sign in</button>
+  <span id="who"></span>
+</div>
+<div class="row">
+  <input id="t" placeholder="note title" style="width:16rem">
+  <input id="tags" placeholder="tags, comma separated">
+  <br><textarea id="b" rows="2" style="width:24rem" placeholder="body"></textarea>
+  <button onclick="add()">Add note</button>
+</div>
+<div class="row">
+  <input id="q" placeholder="search text"> <button onclick="list()">Search</button>
+  <button onclick="document.getElementById('q').value='';list()">Clear</button>
+</div>
+<div id="notes"></div>
+<pre id="log"></pre>
+<script>
+let tok=null;
+const log=(m)=>{document.getElementById('log').textContent=typeof m==='string'?m:JSON.stringify(m,null,1)};
+async function api(path,method,body){
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:body?JSON.stringify(body):undefined});
+  return {status:r.status,data:await r.json().catch(()=>({}))};
+}
+async function register(){
+  const u=document.getElementById('u').value, p=document.getElementById('p').value;
+  let r=await api('/api/register','POST',{username:u,password:p});
+  if(r.status===409){ r=await api('/api/login','POST',{username:u,password:p}); }
+  if(r.data.token){ tok=r.data.token; document.getElementById('who').textContent='signed in as '+r.data.username; list(); }
+  log(r);
+}
+async function add(){
+  const r=await api('/api/notes','POST',{title:document.getElementById('t').value,body:document.getElementById('b').value,tags:document.getElementById('tags').value.split(',')});
+  log(r); list();
+}
+async function list(){
+  const q=document.getElementById('q').value;
+  const r=await api('/api/notes'+(q?'?q='+encodeURIComponent(q):''),'GET');
+  const el=document.getElementById('notes');
+  el.innerHTML='';
+  (r.data.notes||[]).forEach(n=>{
+    const d=document.createElement('div'); d.className='note';
+    d.innerHTML='<b></b> <span class="tags"></span><div></div><button>Delete</button>';
+    d.querySelector('b').textContent=n.title;
+    d.querySelector('.tags').innerHTML=(n.tags||[]).map(t=>'<span class="tag"></span>').join('');
+    d.querySelectorAll('.tag').forEach((s,i)=>s.textContent=n.tags[i]);
+    d.querySelector('div').textContent=n.body;
+    d.querySelector('button').onclick=async()=>{await api('/api/notes/'+n.id,'DELETE'); list();};
+    el.appendChild(d);
+  });
+}
+</script>
+</body></html>
